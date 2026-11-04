@@ -1,15 +1,28 @@
 import { ByteStreamReader } from '../../core/ByteStreamReader'
 import { VERBOSE } from '../../params'
+import { SelectFilesProgress } from '../selectfiles/SelectFilesProgress'
 
 export interface CueFile {
     isoFile: ArrayBuffer
     audioTracks: ArrayBuffer[]
 }
 
+const SECTOR_SIZE = 2352
+const SECTORS_PER_BLOCK = 2048 // ~4.8 MB per read, keeps peak memory low on mobile
+
+function yieldToUi(): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, 0))
+}
+
 export class CueFileParser {
     readonly hdrParser: CueHdrFileParser
 
-    constructor(cueFileBuffer: ArrayBuffer, readonly binFileBuffer: ArrayBuffer) {
+    constructor(
+        cueFileBuffer: ArrayBuffer,
+        readonly binFile: Blob,
+        readonly progress?: SelectFilesProgress,
+        readonly onAudioTrack?: (trackIndex: number, buffer: ArrayBuffer) => Promise<void>,
+    ) {
         this.hdrParser = new CueHdrFileParser(cueFileBuffer)
     }
 
@@ -18,14 +31,14 @@ export class CueFileParser {
         const audioTracks: ArrayBuffer[] = []
         const cueEntries = this.hdrParser.parseEntries()
         if (VERBOSE) console.log('Entries found in CUE file', cueEntries)
-        const binFileBuffer = this.binFileBuffer
+        let audioTrackCount = 0
         for (let c = 0; c < cueEntries.length; c++) {
             const cueEntry = cueEntries[c]
             switch (cueEntry.track.type) {
                 case 'MODE1': {
                     const chunkSize = cueEntry.track.bitrate
                     if (!chunkSize) throw new Error('No chunk size given for track')
-                    if (chunkSize !== 2352) console.warn(`Expected bitrate 2352 but got (${chunkSize}) instead`)
+                    if (chunkSize !== SECTOR_SIZE) console.warn(`Expected bitrate 2352 but got (${chunkSize}) instead`)
                     const startSector = cueEntry.index.sector
                     const startOffset = (16 + startSector) * chunkSize + 16
                     const endSector = cueEntries[1].index.sector // TODO What if last entry?
@@ -33,20 +46,37 @@ export class CueFileParser {
                     const entryLength = (endSector - startSector) * 2048
                     const entryData = new Uint8Array(entryLength)
                     console.log(`Reading ISO with chunk size ${cueEntry.track.bitrate} from start offset ${startOffset} sector ${startSector} to end offset ${endOffset} sector ${endSector} and final iso length ${entryLength}`)
+                    const label = 'Reading ISO image from BIN file...'
+                    const totalChunks = Math.max(1, Math.ceil((endOffset - startOffset) / chunkSize))
+                    let chunkIndex = 0
                     let writeOffset = 32 * 1024
-                    for (let c = startOffset; c < endOffset; c += chunkSize) {
-                        const isoBuffer = binFileBuffer.slice(c, c + 2048)
-                        entryData.set(new Uint8Array(isoBuffer), writeOffset)
-                        writeOffset += 2048
+                    this.progress?.setProgress(label, 0, totalChunks)
+                    for (let blockStart = startOffset; blockStart < endOffset; blockStart += SECTORS_PER_BLOCK * chunkSize) {
+                        const blockEnd = Math.min(endOffset, blockStart + SECTORS_PER_BLOCK * chunkSize)
+                        const block = new Uint8Array(await this.binFile.slice(blockStart, Math.min(this.binFile.size, blockEnd + chunkSize)).arrayBuffer())
+                        for (let o = 0; blockStart + o < blockEnd; o += chunkSize) {
+                            entryData.set(block.subarray(o, o + 2048), writeOffset)
+                            writeOffset += 2048
+                            chunkIndex++
+                        }
+                        this.progress?.setProgress(label, chunkIndex, totalChunks)
+                        await yieldToUi()
                     }
+                    this.progress?.setProgress(label, totalChunks, totalChunks)
                     isoFile = entryData.buffer
                     break
                 }
                 case 'AUDIO': {
-                    const startOffset = cueEntries[c].index.sector * 2352
-                    const endOffset = !!cueEntries[c + 1] ? cueEntries[c + 1].index.sector * 2352 : binFileBuffer.byteLength
-                    const audioBuffer = this.readAudioEntry(binFileBuffer, startOffset, endOffset)
-                    audioTracks.push(audioBuffer)
+                    const startOffset = cueEntries[c].index.sector * SECTOR_SIZE
+                    const endOffset = !!cueEntries[c + 1] ? cueEntries[c + 1].index.sector * SECTOR_SIZE : this.binFile.size
+                    const trackIndex = audioTrackCount++
+                    const audioBuffer = await this.readAudioEntry(startOffset, endOffset, `Reading audio track ${trackIndex + 1} from BIN file...`)
+                    if (this.onAudioTrack) {
+                        await this.onAudioTrack(trackIndex, audioBuffer)
+                        await yieldToUi()
+                    } else {
+                        audioTracks.push(audioBuffer)
+                    }
                     break
                 }
                 default:
@@ -57,7 +87,7 @@ export class CueFileParser {
         return { isoFile: isoFile, audioTracks: audioTracks }
     }
 
-    private readAudioEntry(binFileBuffer: ArrayBuffer, startOffset: number, endOffset: number): ArrayBuffer {
+    private async readAudioEntry(startOffset: number, endOffset: number, label: string): Promise<ArrayBuffer> {
         const headerLen = 44
         const entryDataLength = endOffset - startOffset
         const trackArr = new Uint8Array(headerLen + entryDataLength)
@@ -77,9 +107,13 @@ export class CueFileParser {
         trackView.setUint16(34, 16, true) // bits per channel
         trackArr.set(encoder.encode('data'), 36) // DATA header
         trackView.setUint32(40, entryDataLength, true)
-        for (let offset = startOffset; offset < endOffset; offset += 2352) {
-            const read = binFileBuffer.slice(offset, offset + 2352)
-            trackArr.set(new Uint8Array(read), headerLen + offset - startOffset)
+        const blockBytes = SECTORS_PER_BLOCK * SECTOR_SIZE
+        this.progress?.setProgress(label, 0, Math.max(1, entryDataLength))
+        for (let offset = startOffset; offset < endOffset; offset += blockBytes) {
+            const block = new Uint8Array(await this.binFile.slice(offset, Math.min(endOffset, offset + blockBytes)).arrayBuffer())
+            trackArr.set(block, headerLen + offset - startOffset)
+            this.progress?.setProgress(label, offset - startOffset + block.byteLength, Math.max(1, entryDataLength))
+            await yieldToUi()
         }
         return trackArr.buffer
     }

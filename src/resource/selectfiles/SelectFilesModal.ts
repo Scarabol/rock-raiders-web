@@ -3,7 +3,7 @@ import { VFSEncoding, VirtualFileSystem } from '../fileparser/VirtualFileSystem'
 import { SelectFilesAccordion } from './SelectFilesAccordion'
 import { SelectFilesForm } from './SelectFilesForm'
 import { CabFile } from '../fileparser/CabFile'
-import { cachePutData } from '../AssetCacheHelper'
+import { cacheGetData, cachePutData } from '../AssetCacheHelper'
 import { VirtualFile } from '../fileparser/VirtualFile'
 import { IsoFileParser } from '../fileparser/IsoFileParser'
 import { CueFileParser } from '../fileparser/CueFileParser'
@@ -89,13 +89,7 @@ export class SelectFilesModal {
                         const url = `https://scarabol.github.io/wad-editor/mirror-archive.org/Rock%20Raiders%20%28${f.name}%29%20small.zip.part${n}`
                         return SelectFilesModal.loadFileFromUrl(url, this.zipFilesProgress)
                     }))
-                    const zipFileLength = buffers.reduce((prev, file) => prev + file.byteLength, 0)
-                    const zipFileContent = new Uint8Array(zipFileLength)
-                    let offset = 0
-                    for (const b of buffers) {
-                        zipFileContent.set(new Uint8Array(b), offset)
-                        offset += b.byteLength
-                    }
+                    const zipFileContent = new Blob(buffers) // no concatenation copy
                     console.log('ZIP download complete')
                     const vfs = new VirtualFileSystem(f.encoding)
                     await new ZipFileParser(this.zipFilesProgress).readZipFile(vfs, zipFileContent)
@@ -147,21 +141,35 @@ export class SelectFilesModal {
             if (files.length !== 2) throw new Error(`Unexpected number of files (${files.length}) given`)
             try {
                 cueBinFilesPanel.replaceChildren(cueBinFilesProgress.root)
+                cueBinFilesProgress.setProgress('Reading CUE/BIN files from disk...', 0, 1)
+                await new Promise((resolve) => setTimeout(resolve, 0)) // let the progress bar render
                 const cueFileBuffer = await files[0].arrayBuffer()
-                const binFileBuffer = await files[1].arrayBuffer()
-                const cueFile = await new CueFileParser(cueFileBuffer, binFileBuffer).parse()
-                // Parse files from ISO image
-                const isoFile = new IsoFileParser(cueFile.isoFile)
-                const allFiles = await isoFile.loadAllFiles(cueBinFilesProgress)
-                const vfs = new VirtualFileSystem() // TODO Set encoding when starting from CUE/BIN
-                await Promise.all(allFiles.map(async (f) => {
-                    if (f.lFileName === 'data1.hdr' || f.lFileName === 'data1.cab') return // only cache unpacked files
+                const binFile = files[1] // stays on disk, read in blocks
+                cueBinFilesProgress.setProgress('Reading CUE/BIN files from disk...', 1, 1)
+                const cacheLabel = 'Caching files in browser...'
+                const cueFile = await new CueFileParser(cueFileBuffer, binFile, cueBinFilesProgress, async (c, audioBuffer) => {
+                    await cachePutData(`musictrack${c}`, audioBuffer)
+                }).parse()
+                let isoFile: IsoFileParser | undefined = new IsoFileParser(cueFile.isoFile)
+                let allFiles: VirtualFile[] | undefined = await isoFile.loadAllFiles(cueBinFilesProgress)
+                const filesToCache = allFiles.filter((f) => f.lFileName !== 'data1.hdr' && f.lFileName !== 'data1.cab') // only cache unpacked files
+                const fileNames = filesToCache.map((f) => f.lFileName)
+                for (let c = 0; c < filesToCache.length; c++) {
+                    const f = filesToCache[c]
                     await cachePutData(f.lFileName, f.toBuffer())
-                    vfs.registerFile(f)
-                }))
-                await Promise.all(cueFile.audioTracks.map(async (audioBuffer, c) => {
-                    return await cachePutData(`musictrack${c}`, audioBuffer)
-                }))
+                    cueBinFilesProgress.setProgress(cacheLabel, c + 1, filesToCache.length)
+                    await new Promise((resolve) => setTimeout(resolve, 0)) // let the GC and UI breathe
+                }
+                // drop the iso image and all unpacked buffers, then reload files from cache like on regular startup
+                filesToCache.length = 0
+                allFiles = undefined
+                isoFile = undefined
+                await new Promise((resolve) => setTimeout(resolve, 0))
+                const vfs = new VirtualFileSystem() // TODO Set encoding when starting from CUE/BIN
+                for (const name of fileNames) {
+                    const buffer = await cacheGetData<ArrayBuffer>(name)
+                    if (buffer) vfs.registerFile(VirtualFile.fromBuffer(name, buffer))
+                }
                 this.onFilesLoaded(vfs)
             } finally {
                 cueBinFilesPanel.replaceChildren(cueBinFilesForm.root)
@@ -212,9 +220,8 @@ export class SelectFilesModal {
             try {
                 cabFilesPanel.replaceChildren(cabFilesProgress.root)
                 const cabHeader = await files[0].arrayBuffer()
-                const cabVolume = await files[1].arrayBuffer()
                 console.time('Parsing CAB files')
-                const cabFile = new CabFile(cabHeader, cabVolume).parse()
+                const cabFile = new CabFile(cabHeader, files[1]).parse() // volume stays on disk, read per file
                 console.timeEnd('Parsing CAB files')
                 console.time('Unpack CAB files')
                 const allFiles = await cabFile.loadAllFiles(cabFilesProgress)

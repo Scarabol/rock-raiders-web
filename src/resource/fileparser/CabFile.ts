@@ -25,12 +25,18 @@ export class CabFile {
     static readonly MAX_FILE_GROUP_COUNT = 71
     static readonly FILE_COMPRESSED = 4
     static readonly FILE_INVALID = 8
+    static readonly UNPACK_YIELD_BYTES = 8 * 1024 * 1024 // unpacked bytes between yields to the main thread
 
-    readonly volumeReader: ByteStreamReader
     readonly lowerFilePathNameToFile: Map<string, CabFileEntry> = new Map<string, CabFileEntry>()
 
-    constructor(readonly cabHeaderContent: ArrayBuffer, cabVolumeContent: ArrayBuffer, readonly verbose: boolean = false) {
-        this.volumeReader = new ByteStreamReader(new DataView(cabVolumeContent))
+    constructor(readonly cabHeaderContent: ArrayBuffer, readonly cabVolumeContent: Blob | Uint8Array, readonly verbose: boolean = false) {
+    }
+
+    private async readVolumeRange(offset: number, length: number): Promise<Uint8Array> {
+        if (this.cabVolumeContent instanceof Blob) {
+            return new Uint8Array(await this.cabVolumeContent.slice(offset, offset + length).arrayBuffer())
+        }
+        return this.cabVolumeContent.subarray(offset, offset + length)
     }
 
     parse(): this {
@@ -190,17 +196,29 @@ export class CabFile {
     }
 
     async loadAllFiles(progress: SelectFilesProgress | undefined): Promise<VirtualFile[]> {
-        const result: VirtualFile[] = []
-        await Promise.all(
-            Array.from(this.lowerFilePathNameToFile.keys()).map(async (fileName, c) => {
+        const fileNames = Array.from(this.lowerFilePathNameToFile.keys())
+        const result: VirtualFile[] = new Array(fileNames.length)
+        const concurrency = Math.max(1, Math.min(fileNames.length, navigator.hardwareConcurrency || 4))
+        let nextIndex = 0
+        let done = 0
+        let bytesSinceYield = 0
+        await Promise.all(Array.from({ length: concurrency }, async () => {
+            while (nextIndex < fileNames.length) {
+                const c = nextIndex++
+                const fileName = fileNames[c]
                 const buffer = await this.getFileBuffer(fileName)
                 const firstSlashIndex = fileName.indexOf('/') + 1
                 // Move files from "program data files/", "0007-german files/" or "registration files/" to root directory
                 const mappedFileName = firstSlashIndex > 1 ? fileName.substring(firstSlashIndex) : fileName
-                result.push(VirtualFile.fromBuffer(mappedFileName, buffer))
-                progress?.setProgress('Unpacking files from CAB...', c, this.lowerFilePathNameToFile.size)
-            })
-        )
+                result[c] = VirtualFile.fromBuffer(mappedFileName, buffer)
+                progress?.setProgress('Unpacking files from CAB...', ++done, fileNames.length)
+                bytesSinceYield += buffer.byteLength
+                if (bytesSinceYield >= CabFile.UNPACK_YIELD_BYTES) {
+                    bytesSinceYield = 0
+                    await new Promise((resolve) => setTimeout(resolve, 0)) // let the GC and UI breathe
+                }
+            }
+        }))
         return result
     }
 
@@ -214,14 +232,19 @@ export class CabFile {
         if (cached) return cached
         const fileData = new Uint8Array(file.expandedSize)
         let offset = 0
-        this.volumeReader.seek(file.dataOffset)
-        let bytesLeft = file.compressedSize // TODO Which size to use for uncompressed files?
+        // TODO Which size to use for uncompressed files?
+        const volumeRange = await this.readVolumeRange(file.dataOffset, file.compressedSize)
+        const rangeView = new DataView(volumeRange.buffer, volumeRange.byteOffset, volumeRange.byteLength)
+        let readPos = 0
+        let bytesLeft = file.compressedSize
         if (this.verbose) console.log('bytesLeft', bytesLeft)
         while (bytesLeft > 0) {
-            const chunkSize = this.volumeReader.read16()
+            const chunkSize = rangeView.getUint16(readPos, true)
             if (this.verbose) console.log('chunkSize', chunkSize)
+            readPos += 2
             bytesLeft -= 2
-            const chunkBuffer = this.volumeReader.readBytes(chunkSize)
+            const chunkBuffer = volumeRange.subarray(readPos, readPos + chunkSize)
+            readPos += chunkSize
             if (this.verbose) console.log('chunkBuffer', chunkBuffer)
             if (file.compressed) {
                 const inflated = inflate(chunkBuffer, { raw: true })
