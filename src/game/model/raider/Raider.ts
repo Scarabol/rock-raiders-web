@@ -161,7 +161,7 @@ export class Raider implements Updatable, JobFulfiller {
         if (result === MOVE_STATE.moved) {
             this.onEntityMoved()
         } else if (result === MOVE_STATE.targetUnreachable) {
-            console.warn('Raider could not move to job target, stopping job', this.job, target)
+            console.warn('Raider could not move to job target, stopping job', this.job?.constructor.name, this.job?.priorityIdentifier)
             this.stopJob()
         }
         return result

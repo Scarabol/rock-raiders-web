@@ -181,7 +181,10 @@ export class GameSelection {
         const job = material.setupCarryJob()
         const entity = [...this.vehicles, ...this.raiders].find((e) => e.hasCapacity())
             || [...this.vehicles, ...this.raiders].find((e) => e.getCarryCapacity() > 0)
-        entity?.setJob(job)
+        if (entity) {
+            entity.setJob(job)
+            if (job.fulfiller === entity) job.manuallyAssigned = true
+        }
     }
 
     assignUpgradeJob(upgrade: VehicleUpgrade) {

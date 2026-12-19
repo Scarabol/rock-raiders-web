@@ -22,6 +22,7 @@ import { GameState } from '../GameState'
 export class CarryJob extends Job {
     fulfiller: JobFulfiller | undefined
     target: PathTarget | undefined
+    manuallyAssigned: boolean = false
 
     constructor(override readonly carryItem: MaterialEntity) {
         super()
@@ -61,7 +62,7 @@ export class CarryJob extends Job {
                     const oreSites = this.findReachableBuildingSiteWithNeed(entityMgr, carryItem, entity)
                     if (oreSites.length > 0) return oreSites
                 }
-                if (GameState.priorityList.isEnabled(PRIORITY_IDENTIFIER.ore)) {
+                if (this.manuallyAssigned || GameState.priorityList.isEnabled(PRIORITY_IDENTIFIER.ore)) {
                     const oreRefineries = this.findReachableBuilding(entityMgr, EntityType.ORE_REFINERY, entity)
                     if (oreRefineries.length > 0) return oreRefineries
                     return this.findReachableBuilding(entityMgr, EntityType.TOOLSTATION, entity)
@@ -72,7 +73,7 @@ export class CarryJob extends Job {
                     const crystalSites = this.findReachableBuildingSiteWithNeed(entityMgr, carryItem, entity)
                     if (crystalSites.length > 0) return crystalSites
                 }
-                if (GameState.priorityList.isEnabled(PRIORITY_IDENTIFIER.crystal)) {
+                if (this.manuallyAssigned || GameState.priorityList.isEnabled(PRIORITY_IDENTIFIER.crystal)) {
                     const powerStations = this.findReachableBuilding(entityMgr, EntityType.POWER_STATION, entity)
                     if (powerStations.length > 0) return powerStations
                     return this.findReachableBuilding(entityMgr, EntityType.TOOLSTATION, entity)
@@ -224,6 +225,11 @@ export class CarryJob extends Job {
     unAssign(fulfiller: JobFulfiller) {
         if (this.fulfiller !== fulfiller) return
         this.fulfiller = undefined
+        if (this.manuallyAssigned && !this.target?.site &&
+            (this.carryItem.entityType === EntityType.ORE || this.carryItem.entityType === EntityType.CRYSTAL)) {
+            this.target = undefined
+        }
+        this.manuallyAssigned = false
     }
 
     hasFulfiller(): boolean {
