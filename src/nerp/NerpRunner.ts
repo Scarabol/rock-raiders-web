@@ -862,6 +862,7 @@ export class NerpRunner {
 
     execute() {
         try {
+            if (this.objectiveShowing && !this.objectiveSwitch) return
             this.messageTimerMs = this.messageTimerMs > 0 ? this.messageTimerMs - NERP_EXECUTION_INTERVAL : 0
             if (NerpRunner.debug) console.log(`Starting execution with registers set to ${this.registers}`)
             for (this.programCounter = 0; this.programCounter < this.script.statements.length; this.programCounter++) {
