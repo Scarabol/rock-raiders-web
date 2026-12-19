@@ -30,7 +30,10 @@ export class ADPCMAudioDecoder implements AVIAudioDecoder {
         const sample2: number[] = []
         // Read MS-ADPCM chunk header
         for (let i = 0; i < channels; i++) {
-            const predictor = ADPCMAudioDecoder.clamp(buf.read8(), 0, 6)
+            const predictor = buf.read8()
+            if (predictor > 6 || predictor >= this.coefficient1.length || predictor >= this.coefficient2.length) {
+                throw new Error(`Invalid MS ADPCM predictor ${predictor}`)
+            }
             coefficient1[i] = this.coefficient1[predictor]
             coefficient2[i] = this.coefficient2[predictor]
         }
@@ -49,20 +52,21 @@ export class ADPCMAudioDecoder implements AVIAudioDecoder {
             output[i] = [sample2[i], sample1[i]]
         }
         let channel = 0
-        while (buf.hasMoreData()) {
+        while (buf.hasMoreData() && output[0].length < wSamplesPerBlock) {
             const byte = buf.read8()
             for (const nibble of [byte >> 4, byte & 0xf]) {
                 // Expand nibble
                 const signed = 8 <= nibble ? nibble - 16 : nibble
-                let expanded = ((
+                let expanded = Math.trunc((
                     sample1[channel] * coefficient1[channel] +
                     sample2[channel] * coefficient2[channel]
-                ) >> 8) + (signed * delta[channel])
+                ) / 256) + (signed * delta[channel])
                 expanded = ADPCMAudioDecoder.clamp(expanded, -0x8000, 0x7fff)
                 sample2[channel] = sample1[channel]
                 sample1[channel] = expanded
                 delta[channel] = Math.floor(ADPCMAudioDecoder.ADAPTATION_TABLE[nibble] * delta[channel] / 256)
                 if (delta[channel] < 16) delta[channel] = 16
+                if (delta[channel] > Math.floor(0x7fffffff / 768)) delta[channel] = Math.floor(0x7fffffff / 768)
                 output[channel].push(expanded)
                 channel = (channel + 1) % channels
             }

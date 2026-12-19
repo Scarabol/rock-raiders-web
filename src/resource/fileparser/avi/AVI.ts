@@ -44,6 +44,7 @@ export interface AVIVideoFormat {
     biYPelsPerMeter: number
 }
 
+export const WAVE_FORMAT_PCM = 0x1
 export const WAVE_FORMAT_MSADPCM = 0x2
 
 export interface AVIAudioFormat {

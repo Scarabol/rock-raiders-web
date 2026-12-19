@@ -93,6 +93,7 @@ export class AVIParser {
         while (headerItem.reader.hasMoreData()) {
             const streamHeaderItem = headerItem.reader.readItem()
             if (!streamHeaderItem) throw new Error('Failed to read next header item')
+            if (streamHeaderItem.chunkType === 'strn' || streamHeaderItem.chunkType === 'strd') continue
             if (streamHeaderItem.chunkType !== AVIParser.CHUNK_TYPE_STREAM_HEADER) throw new Error(`Unexpected header item; got ${streamHeaderItem.chunkType} instead of ${AVIParser.CHUNK_TYPE_STREAM_HEADER}`)
             const streamHeader = this.parseStreamHeader(streamHeaderItem.reader)
             const streamFormatItem = headerItem.reader.readItem()
@@ -166,7 +167,7 @@ export class AVIParser {
             nAvgBytesPerSec: aviReader.read32(),
             nBlockAlign: aviReader.read16(),
             wBitsPerSample: aviReader.read16(),
-            cbSize: aviReader.read16(),
+            cbSize: aviReader.hasMoreData() ? aviReader.read16() : 0,
         }
         if (result.cbSize) {
             switch (result.wFormatTag) {

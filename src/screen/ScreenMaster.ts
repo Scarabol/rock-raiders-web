@@ -86,7 +86,7 @@ export class ScreenMaster {
             SaveGameManager.preferences.muteAll = !SaveGameManager.preferences.muteAll
             SaveGameManager.savePreferences()
             this.updateAudioButtonState()
-            this.videoLayer.video.muted = SaveGameManager.preferences.muteAll
+            this.videoLayer.muted = SaveGameManager.preferences.muteAll
             EventBroker.publish(new ChangePreferences())
         })
         this.updateAudioButtonState()

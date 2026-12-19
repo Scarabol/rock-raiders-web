@@ -131,3 +131,10 @@ This project is meant to be work of passion without any commercial intentions.
 
 Still want to invite me for coffee? This way
 please <a href="https://ko-fi.com/scarabol" target="_blank">https://ko-fi.com/scarabol</a>
+
+### Video Decoder
+
+The TypeScript Indeo 5 decoder and its tables are derived from FFmpeg's Indeo decoder by Maxim
+Poliakovski and are licensed under the LGPL, version 2.1 or later. See
+[`LICENSE-FFMPEG-LGPL-2.1`](public/LICENSE-FFMPEG-LGPL-2.1). The AVI parser uses this decoder for IV50
+streams, including full-screen playback.

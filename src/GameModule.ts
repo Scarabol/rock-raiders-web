@@ -22,7 +22,7 @@ export class GameModule {
         EventBroker.init()
         EventBroker.subscribe(EventKey.COMMAND_CHANGE_PREFERENCES, () => {
             screenMaster.onWindowResize()
-            screenMaster.videoLayer.video.muted = SaveGameManager.preferences.muteAll
+            screenMaster.videoLayer.muted = SaveGameManager.preferences.muteAll
             SoundManager.setupSfxAudioTarget()
         })
         SaveGameManager.loadSaveGames()
