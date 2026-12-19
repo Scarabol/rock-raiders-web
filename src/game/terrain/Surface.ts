@@ -141,12 +141,16 @@ export class Surface {
         if (this.neighbors8.some((n) => n.discovered && n.surfaceType.floor)) {
             switch (this.surfaceType) {
                 case SurfaceType.LAVA5:
-                    LavaSmoke.addToSurface(this, true)
-                    this.worldMgr.ecs.addComponent(this.entity, new FluidSurfaceComponent(this.x, this.y, this.mesh.lowMesh.geometry.attributes['uv']))
+                case SurfaceType.WATER: {
+                    const components = this.worldMgr.ecs.getComponents(this.entity)
+                    if (!components.has(FluidSurfaceComponent)) {
+                        if (this.surfaceType === SurfaceType.LAVA5 && !components.has(ParticleEmitterComponent)) {
+                            LavaSmoke.addToSurface(this, true)
+                        }
+                        this.worldMgr.ecs.addComponent(this.entity, new FluidSurfaceComponent(this.x, this.y, this.mesh.lowMesh.geometry.attributes['uv']))
+                    }
                     break
-                case SurfaceType.WATER:
-                    this.worldMgr.ecs.addComponent(this.entity, new FluidSurfaceComponent(this.x, this.y, this.mesh.lowMesh.geometry.attributes['uv']))
-                    break
+                }
                 case SurfaceType.HIDDEN_CAVERN:
                     this.surfaceType = SurfaceType.GROUND
                     this.needsMeshUpdate = true
