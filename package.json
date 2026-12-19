@@ -19,13 +19,13 @@
   },
   "homepage": "https://github.com/scarabol/rock-raiders-web#readme",
   "devDependencies": {
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.12",
     "@types/offscreencanvas": "^2019.7.3",
     "@types/three": "^0.187.0",
-    "@zip.js/zip.js": "^2.24.0",
+    "@zip.js/zip.js": "^2.27.0",
     "pako": "^3.0.3",
     "three": "^0.187.0",
-    "typescript": "^7.0.2",
-    "vite": "^8.3.5"
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
   }
 }
