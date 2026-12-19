@@ -19,6 +19,7 @@ export class TerrainScannerSystem extends AbstractGameSystem {
             try {
                 const scannerComponent = components.get(ScannerComponent)
                 const positionComponent = components.get(PositionComponent)
+                if (!positionComponent.isDiscovered()) continue
                 if (scannerComponent.scanDelay > 0) {
                     scannerComponent.scanDelay -= elapsedMs
                     const radius = (1 - (scannerComponent.scanDelay % 1000) / 1000) * (scannerComponent.range - 0.5)
