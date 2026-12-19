@@ -100,7 +100,7 @@ export class VehicleEntity implements Updatable, JobFulfiller {
     }
 
     update(elapsedMs: number) {
-        if (!this.job || this.selected || this.isInBeam()) return
+        if (!this.job || this.selected || this.isInBeam() || this.carriedBy || this.portering) return
         if (this.job.jobState !== JOB_STATE.incomplete) {
             this.stopJob()
             return
@@ -137,7 +137,24 @@ export class VehicleEntity implements Updatable, JobFulfiller {
     }
 
     beamUp(dropCarried: boolean = false) {
-        this.carriedVehicle?.beamUp(dropCarried)
+        if (this.carriedVehicle) {
+            const carried = this.carriedVehicle
+            const sceneComponent = this.worldMgr.ecs.getComponents(carried.entity).get(AnimatedSceneEntityComponent)
+            if (!sceneComponent.syncPosition) {
+                const position = carried.sceneEntity.getWorldPosition(new Vector3())
+                const rotation = carried.sceneEntity.getWorldQuaternion(carried.sceneEntity.quaternion.clone())
+                for (const [index, item] of this.sceneEntity.carriedByIndex) {
+                    if (item === carried.sceneEntity) this.sceneEntity.carriedByIndex.delete(index)
+                }
+                this.worldMgr.sceneMgr.addSceneEntity(carried.sceneEntity)
+                carried.sceneEntity.position.copy(position)
+                carried.sceneEntity.quaternion.copy(rotation)
+                carried.setPosition(position)
+                sceneComponent.syncPosition = true
+            }
+            carried.carriedBy = undefined
+            carried.beamUp(dropCarried)
+        }
         this.carriedVehicle = undefined
         if (dropCarried) {
             const surface = this.getSurface()
@@ -342,7 +359,7 @@ export class VehicleEntity implements Updatable, JobFulfiller {
     }
 
     setJob(job: Job, followUpJob?: Job) {
-        if (!this.driver || this.portering) return
+        if (!this.driver || this.portering || this.carriedBy) return
         if (this.job !== job) this.stopJob()
         this.job = job
         if (this.job) this.job.assign(this)
@@ -495,7 +512,7 @@ export class VehicleEntity implements Updatable, JobFulfiller {
     }
 
     isReadyToTakeAJob(): boolean {
-        return !this.job && !this.selected && !this.isInBeam() && !!this.driver
+        return !this.job && !this.selected && !this.isInBeam() && !this.carriedBy && !this.portering && !!this.driver
     }
 
     getCarryCapacity(): number {
@@ -564,6 +581,9 @@ export class VehicleEntity implements Updatable, JobFulfiller {
                 carriedPositionComponent.markDirty()
             }
         }
+        if (this.carriedVehicle && !this.worldMgr.ecs.getComponents(this.carriedVehicle.entity).get(AnimatedSceneEntityComponent).syncPosition) {
+            this.carriedVehicle.setPosition(position)
+        }
     }
 
     getSurface(): Surface {
@@ -577,16 +597,17 @@ export class VehicleEntity implements Updatable, JobFulfiller {
 
     canLoad(): boolean {
         const surfsToCheck = this.getNearbySurfaces()
-        const canPickupVehicle = this.stats.carryVehicles && !this.carriedVehicle && !this.portering && this.worldMgr.entityMgr.vehicles.some((v) => v.stats.vehicleCanBeCarried && surfsToCheck.includes(v.getSurface()))
+        const canPickupVehicle = this.stats.carryVehicles && !this.carriedVehicle && !this.portering && this.worldMgr.entityMgr.vehicles.some((v) => v.stats.vehicleCanBeCarried && !v.carriedBy && !v.portering && surfsToCheck.includes(v.getSurface()))
         const vehicleSurface = this.getSurface()
         const canPickupMaterial = this.worldMgr.entityMgr.materials.some((m) => m.getSurface() === vehicleSurface)
         return canPickupVehicle || canPickupMaterial
     }
 
     pickupNearbyEntity(): void {
+        if (this.portering) return
         const surfsToCheck = this.getNearbySurfaces()
         if (this.stats.carryVehicles && !this.carriedVehicle) {
-            this.carriedVehicle = PRNG.movement.sample(this.worldMgr.entityMgr.vehicles.filter((v) => v.stats.vehicleCanBeCarried && surfsToCheck.includes(v.getSurface())))
+            this.carriedVehicle = PRNG.movement.sample(this.worldMgr.entityMgr.vehicles.filter((v) => v.stats.vehicleCanBeCarried && !v.carriedBy && !v.portering && surfsToCheck.includes(v.getSurface())))
             if (this.carriedVehicle) {
                 this.loadCarriedVehicle()
                 return
@@ -605,14 +626,17 @@ export class VehicleEntity implements Updatable, JobFulfiller {
         this.sceneEntity.headTowards(this.carriedVehicle.getPosition2D())
         this.sceneEntity.setAnimation('Activity_Opening', () => {
             if (!this.carriedVehicle) return // happens for beamup during load/unload
-            this.carriedVehicle.sceneEntity.rotation.set(0, Math.PI, 0) // XXX Why is rotation needed for float on animation?
-            this.sceneEntity.pickupEntity(this.carriedVehicle.sceneEntity)
-            this.carriedVehicle.sceneEntity.position.y = -8 // XXX Calculate offset from world positions?
+            const carried = this.carriedVehicle
+            this.worldMgr.ecs.getComponents(carried.entity).get(AnimatedSceneEntityComponent).syncPosition = false
+            this.sceneEntity.add(carried.sceneEntity)
+            carried.sceneEntity.position.set(0, 0, 0)
+            carried.sceneEntity.rotation.set(0, 0, 0)
+            carried.setPosition(this.getPosition())
             this.carriedVehicle.sceneEntity.setAnimation('Activity_FloatOn', () => {
                 if (!this.carriedVehicle) return // happens for beamup during load/unload
                 this.carriedVehicle.sceneEntity.rotation.set(0, 0, 0)
-                this.carriedVehicle.sceneEntity.position.setScalar(0)
                 this.carriedVehicle.sceneEntity.setAnimation(ANIM_ENTITY_ACTIVITY.stand)
+                this.sceneEntity.pickupEntity(this.carriedVehicle.sceneEntity)
                 this.sceneEntity.setAnimation('Activity_Closing', () => {
                     this.sceneEntity.setAnimation(ANIM_ENTITY_ACTIVITY.stand)
                     this.portering = false
@@ -623,6 +647,7 @@ export class VehicleEntity implements Updatable, JobFulfiller {
     }
 
     unloadVehicle() {
+        if (this.portering) return
         const accessibleNeighbors = this.getSurface().neighbors.filter((n) => n.isWalkable()) // XXX Use accessible surface for the carried type
         const direction = this.sceneEntity.getWorldDirection(new Vector3())
         const targetedPosition = this.getSurface().getCenterWorld2D().add(new Vector2(direction.x, direction.z).setLength(TILESIZE))
@@ -631,20 +656,26 @@ export class VehicleEntity implements Updatable, JobFulfiller {
         if (!this.carriedVehicle || !unloadSurface) return
         this.portering = true
         const dropOffVehicle = this.carriedVehicle
-        this.carriedVehicle = undefined
         if (this.selected) EventBroker.publish(new SelectionChanged(this.worldMgr.entityMgr))
         this.sceneEntity.headTowards(unloadSurface.getCenterWorld2D())
         this.sceneEntity.setAnimation('Activity_Opening', () => {
+            if (this.carriedVehicle !== dropOffVehicle) return
             this.sceneEntity.removeAllCarried()
-            this.worldMgr.sceneMgr.addSceneEntity(dropOffVehicle.sceneEntity)
-            dropOffVehicle.sceneEntity.position.y -= 8 // XXX Calculate offset from world positions?
+            this.sceneEntity.add(dropOffVehicle.sceneEntity)
+            dropOffVehicle.sceneEntity.position.set(0, 0, 0)
+            dropOffVehicle.sceneEntity.rotation.set(0, 0, 0)
             dropOffVehicle.sceneEntity.setAnimation('Activity_FloatOff', () => {
-                dropOffVehicle.sceneEntity.rotation.y += Math.PI // XXX Why is rotation needed for float off animation?
+                if (this.carriedVehicle !== dropOffVehicle) return
                 const unloadPosition = unloadSurface.getCenterWorld()
+                const heading = this.sceneEntity.rotation.y + Math.PI
+                this.worldMgr.sceneMgr.addSceneEntity(dropOffVehicle.sceneEntity)
                 dropOffVehicle.sceneEntity.position.copy(unloadPosition)
+                dropOffVehicle.sceneEntity.rotation.set(0, heading, 0)
                 dropOffVehicle.setPosition(unloadPosition)
                 dropOffVehicle.sceneEntity.setAnimation(ANIM_ENTITY_ACTIVITY.stand)
                 dropOffVehicle.carriedBy = undefined
+                this.worldMgr.ecs.getComponents(dropOffVehicle.entity).get(AnimatedSceneEntityComponent).syncPosition = true
+                this.carriedVehicle = undefined
                 this.sceneEntity.setAnimation('Activity_Closing', () => {
                     this.sceneEntity.setAnimation(ANIM_ENTITY_ACTIVITY.stand)
                     this.portering = false

@@ -10,6 +10,7 @@ export class SceneEntityPositionSystem extends AbstractGameSystem {
         for (const [_entity, components] of this.entitiesWithPosition) {
             try {
                 const sceneEntityComponent = components.get(AnimatedSceneEntityComponent)
+                if (!sceneEntityComponent.syncPosition) continue
                 const positionComponent = components.get(PositionComponent)
                 sceneEntityComponent.sceneEntity.position.copy(positionComponent.position)
                 sceneEntityComponent.sceneEntity.position.y += positionComponent.floorOffset
