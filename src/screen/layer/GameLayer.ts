@@ -125,7 +125,7 @@ export class GameLayer extends ScreenLayer {
     }
 
     handlePointerMoveEvent(event: GamePointerEvent): boolean {
-        if (this.pointerDown && event.pointerType === 'mouse' && !GameState.noMultiSelect && GameState.isWorldClickAllowed()) {
+        if (this.pointerDown && event.pointerType === 'mouse' && !GameState.noMultiSelect && GameState.isWorldDragSelectionAllowed()) {
             const w = event.canvasX - this.pointerDown.x
             const h = event.canvasY - this.pointerDown.y
             EventBroker.publish(new SelectionFrameChangeEvent(new Rect(this.pointerDown.x, this.pointerDown.y, w, h)))
@@ -176,17 +176,10 @@ export class GameLayer extends ScreenLayer {
         if (GameState.clickOnly !== ClickOnly.ANY) {
             const cursorTarget = selectionRaycaster.getFirstCursorTarget(new Vector2(x, y), true)
             const isValidTarget = !!(cursorTarget.surface || cursorTarget.raider || cursorTarget.material || cursorTarget.vehicle || cursorTarget.building || cursorTarget.fence)
-            if (!isValidTarget) {
+            if (!isValidTarget || (GameState.clickOnly === ClickOnly.DISALLOW_ALL && !cursorTarget.surface?.surfaceType.floor)) {
                 this.pointerDown = undefined
                 EventBroker.publish(new SelectionFrameChangeEvent(undefined))
                 return
-            }
-        }
-        if (cursorTargetSurface) {
-            for (const [tutoBlockId, surfaces] of this.worldMgr.nerpRunner.tutoBlocksById) {
-                if (surfaces.includes(cursorTargetSurface)) {
-                    GameState.tutoBlockClicks.upsert(tutoBlockId, (current) => (current || 0) + 1)
-                }
             }
         }
         if (this.worldMgr.sceneMgr.buildMarker?.buildingType && this.worldMgr.sceneMgr.buildMarker.lastCheck) {
@@ -200,7 +193,19 @@ export class GameLayer extends ScreenLayer {
         }
         if (!this.pointerDown) return
         const downUpDistance = Math.abs(event.canvasX - this.pointerDown.x) + Math.abs(event.canvasY - this.pointerDown.y)
+        if (downUpDistance >= POINTER_THRESHOLD_DOWN_UP_CLICK && !GameState.isWorldDragSelectionAllowed()) {
+            this.pointerDown = undefined
+            EventBroker.publish(new SelectionFrameChangeEvent(undefined))
+            return
+        }
         if (downUpDistance < POINTER_THRESHOLD_DOWN_UP_CLICK) {
+            if (cursorTargetSurface) {
+                for (const [tutoBlockId, surfaces] of this.worldMgr.nerpRunner.tutoBlocksById) {
+                    if (surfaces.includes(cursorTargetSurface)) {
+                        GameState.tutoBlockClicks.upsert(tutoBlockId, (current) => (current || 0) + 1)
+                    }
+                }
+            }
             this.cursorRelativePos.x = (event.canvasX / this.canvas.width) * 2 - 1
             this.cursorRelativePos.y = -(event.canvasY / this.canvas.height) * 2 + 1
             if (this.worldMgr.sceneMgr.hasBuildModeSelection()) {
@@ -208,13 +213,6 @@ export class GameLayer extends ScreenLayer {
             } else if (this.worldMgr.entityMgr.selection.raiders.length > 0 || this.worldMgr.entityMgr.selection.vehicles.length > 0) {
                 const cursorTarget = new SelectionRaycaster(this.worldMgr).getFirstCursorTarget(this.cursorRelativePos, true)
                 const cursorTargetSurface = cursorTarget.surface
-                if (cursorTargetSurface) {
-                    for (const [tutoBlockId, surfaces] of this.worldMgr.nerpRunner.tutoBlocksById) {
-                        if (surfaces.includes(cursorTargetSurface)) {
-                            GameState.tutoBlockClicks.upsert(tutoBlockId, (current) => (current || 0) + 1)
-                        }
-                    }
-                }
                 if (cursorTarget.vehicle) {
                     const selectedRaiders = this.worldMgr.entityMgr.selection.raiders
                     if (selectedRaiders.length > 0 && !cursorTarget.vehicle.driver) {
@@ -296,7 +294,7 @@ export class GameLayer extends ScreenLayer {
     }
 
     getEntitiesInFrustum(r1x: number, r1y: number, r2x: number, r2y: number): GameSelection {
-        if (!GameState.isWorldClickAllowed()) return new GameSelection()
+        if (!GameState.isWorldDragSelectionAllowed()) return new GameSelection()
         const selectionRaycaster = new SelectionRaycaster(this.worldMgr)
         const frustum = this.worldMgr.sceneMgr.cameraBird.getFrustum(r1x, r1y, r2x, r2y)
         const selection = new GameSelection()

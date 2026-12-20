@@ -30,7 +30,7 @@ export class ToggleButton extends Button {
         const oldState = this.pressed
         if (this.isInRect(event.sx, event.sy) || this.toggleState) {
             if (!this.isClickAllowed()) {
-                this.pressed = false
+                this.pressed = this.toggleState
             } else if (!this.pressed && this.onClick) {
                 this.pressed = true
             }
@@ -45,6 +45,7 @@ export class ToggleButton extends Button {
 
     override onPointerUp(event: GuiPointerUpEvent): boolean {
         if (this.isInactive()) return false
+        const oldState = this.pressed
         const inRect = this.isInRect(event.sx, event.sy)
         let updated = inRect && this.pressed && this.isClickAllowed()
         if (updated) {
@@ -52,9 +53,10 @@ export class ToggleButton extends Button {
             this.pressed = updated && this.toggleState
             this.hover = inRect
         } else if (!this.isClickAllowed()) {
-            this.pressed = false
+            this.pressed = this.toggleState
         }
         for (const child of this.children) updated = child.onPointerUp(event) || updated
+        updated = updated || this.pressed !== oldState
         if (updated) this.notifyRedraw()
         return updated
     }
@@ -69,9 +71,9 @@ export class ToggleButton extends Button {
     }
 
     setToggleState(toggleState: boolean) {
-        if (this.toggleState === toggleState) return
+        if (this.toggleState === toggleState && this.pressed === toggleState) return
         this.toggleState = toggleState
-        if (this.toggleState) this.pressed = true
+        this.pressed = toggleState
         this.notifyRedraw()
     }
 }

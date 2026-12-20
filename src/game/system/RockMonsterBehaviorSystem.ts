@@ -34,6 +34,7 @@ import { EventBroker } from '../../event/EventBroker'
 import { PRNG } from '../factory/PRNG'
 import { SelectionChanged, UpdateRadarEntityEvent, UpdateRadarSurface } from '../../event/LocalEvents'
 import { MAP_MARKER_CHANGE, MAP_MARKER_TYPE } from '../component/MapMarkerComponent'
+import { BuildingEntity } from '../model/building/BuildingEntity'
 
 const ROCKY_GRAB_DISTANCE_SQ = 10 * 10
 const ROCKY_GATHER_DISTANCE_SQ = 5 * 5
@@ -92,7 +93,12 @@ export class RockMonsterBehaviorSystem extends AbstractGameSystem {
         const drivingVehiclePositions = this.worldMgr.entityMgr.vehicles
             .filter((v) => v.sceneEntity.currentAnimation === ANIM_ENTITY_ACTIVITY.route)
             .map((v) => ecs.getComponents(v.entity).get(PositionComponent).getPosition2D())
-        const monsterTargetBuildings = GameState.monsterAttackPowerStation ? this.worldMgr.entityMgr.buildings.filter((b) => b.entityType === EntityType.POWER_STATION) : this.worldMgr.entityMgr.buildings
+        let monsterTargetBuildings: BuildingEntity[] = []
+        if (GameState.monsterAttackPowerStation) {
+            monsterTargetBuildings = this.worldMgr.entityMgr.buildings.filter((b) => b.entityType === EntityType.POWER_STATION)
+        } else if (GameState.monsterAttackBuildings) {
+            monsterTargetBuildings = this.worldMgr.entityMgr.buildings
+        }
         for (const [entity, components] of this.rockMonsters) {
             try {
                 const behaviorComponent = components.get(RockMonsterBehaviorComponent)
@@ -148,9 +154,9 @@ export class RockMonsterBehaviorSystem extends AbstractGameSystem {
                                         sceneEntity.pickupEntity(targetCrystal.sceneEntity)
                                         targetCrystal.targetSite?.removeItem(targetCrystal)
                                         sceneEntity.setAnimation(ROCK_MONSTER_ACTIVITY.eat, () => {
+                                            sceneEntity.removeAllCarried()
                                             sceneEntity.setAnimation(ANIM_ENTITY_ACTIVITY.stand)
                                             behaviorComponent.numCrystalsEaten++
-                                            sceneEntity.removeAllCarried()
                                             targetCrystal.disposeFromWorld()
                                             behaviorComponent.changeToIdle()
                                         })
@@ -411,7 +417,8 @@ export class RockMonsterBehaviorSystem extends AbstractGameSystem {
             } else {
                 behaviorComponent.state = PRNG.movement.random() < 0.2 ? ROCK_MONSTER_BEHAVIOR_STATE.boulderAttack : ROCK_MONSTER_BEHAVIOR_STATE.meleeAttack
             }
-        } else if (GameState.monsterCongregation && GameState.monsterCongregation.distanceToSquared(rockyPos) > TILESIZE && !ecs.getComponents(entity).has(WorldTargetComponent)) {
+        } else if (GameState.monsterCongregation && GameState.monsterCongregation.distanceToSquared(rockyPos) > TILESIZE) {
+            if (ecs.getComponents(entity).has(WorldTargetComponent)) return
             const path = pathFinder.findShortestPath(rockyPos, [PathTarget.fromLocation(GameState.monsterCongregation)], stats, 1)
             if (path && path.locations.length > 0) {
                 const targetLocation = path.locations[0]

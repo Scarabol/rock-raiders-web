@@ -237,6 +237,7 @@ export class GuiManager {
                     })
                 })
             }
+            EventBroker.publish(new DeselectAll())
         })
         EventBroker.subscribe(EventKey.COMMAND_CAMERA_VIEW, (event: ChangeCameraEvent) => {
             const entity = entityMgr.selection.getPrimarySelected()

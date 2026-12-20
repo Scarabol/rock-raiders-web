@@ -18,6 +18,13 @@ export class PriorityList {
         EventBroker.publish(new UpdatePriorities(this.current))
     }
 
+    setEnabled(priorityIdentifier: PriorityIdentifier, enabled: boolean) {
+        const index = this.getPriority(priorityIdentifier)
+        if (index < 0 || this.current[index].enabled === enabled) return
+        this.current[index].enabled = enabled
+        EventBroker.publish(new UpdatePriorities(this.current))
+    }
+
     upOne(index: number) {
         const tmp = this.current[index]
         this.current[index] = this.current[index + 1]

@@ -39,6 +39,10 @@ export class SlugBehaviorSystem extends AbstractGameSystem {
     update(ecs: ECS, elapsedMs: number): void {
         const pathFinder = this.worldMgr.sceneMgr.terrain?.pathFinder
         const scarerPositions = Array.from(this.scaryThings, ([, c]) => c.get(BirdScarerComponent))
+        const slugTargetBuildings = this.worldMgr.entityMgr.buildings.filter((building) => {
+            if (GameState.monsterAttackPowerStation) return building.entityType === EntityType.POWER_STATION && building.energized
+            return GameState.monsterAttackBuildings && building.energized
+        })
         for (const [entity, components] of this.slugs) {
             try {
                 const behaviorComponent = components.get(SlugBehaviorComponent)
@@ -60,7 +64,7 @@ export class SlugBehaviorSystem extends AbstractGameSystem {
                             behaviorComponent.state = SLUG_BEHAVIOR_STATE.goEnter
                         } else if (!components.has(WorldTargetComponent)) {
                             behaviorComponent.idleTimer += elapsedMs
-                            const energizedBuildings = this.worldMgr.entityMgr.buildings.filter((b) => b.energized && b.getPosition2D().distanceToSquared(slugPos) < stats.attackRadiusSq)
+                            const energizedBuildings = slugTargetBuildings.filter((b) => b.getPosition2D().distanceToSquared(slugPos) < stats.attackRadiusSq)
                             const closestBuilding = pathFinder.findClosestBuilding(slugPos, energizedBuildings, stats, 1)
                             if (closestBuilding) {
                                 behaviorComponent.state = SLUG_BEHAVIOR_STATE.leech
@@ -73,7 +77,7 @@ export class SlugBehaviorSystem extends AbstractGameSystem {
                         }
                         break
                     case SLUG_BEHAVIOR_STATE.leech:
-                        if (!behaviorComponent.targetBuilding?.energized) {
+                        if (!behaviorComponent.targetBuilding?.energized || !slugTargetBuildings.includes(behaviorComponent.targetBuilding)) {
                             ecs.removeComponent(entity, WorldTargetComponent)
                             ecs.removeComponent(entity, HeadingComponent)
                             this.changeToIdle(sceneEntity, behaviorComponent)

@@ -131,7 +131,11 @@ export class WorldManager {
 
     private mainLoop() {
         const elapsedGameTimeMs = UPDATE_INTERVAL_MS * GameState.gameSpeedMultiplier
-        if (elapsedGameTimeMs <= 0) return // NERP might set game speed to 0, in which case we don't want to update the game state
+        if (elapsedGameTimeMs <= 0) {
+            // NERP might set game speed to 0, in which case we don't want to update the game state but move the camera
+            this.sceneMgr.updatePresentation(UPDATE_INTERVAL_MS)
+            return
+        }
         this.gameTimeMs += elapsedGameTimeMs
         this.ecs.update(elapsedGameTimeMs)
         updateSafe(this.entityMgr, elapsedGameTimeMs)

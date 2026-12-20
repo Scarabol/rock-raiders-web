@@ -11,7 +11,7 @@ import { GAME_RESULT_STATE } from '../game/model/GameResult'
 import { ClickOnly, GameState } from '../game/model/GameState'
 import { NerpReturnType, NerpScript } from './NerpScript'
 import { NERP_EXECUTION_INTERVAL } from '../params'
-import { GameResultEvent, MaterialAmountChanged, MonsterEmergeEvent, NerpMessageEvent, NerpSuppressArrowEvent, RequestedRaidersChanged } from '../event/WorldEvents'
+import { GameResultEvent, MaterialAmountChanged, MonsterEmergeEvent, NerpMessageEvent, NerpSuppressArrowEvent, RequestedRaidersChanged, ToggleAlarmEvent } from '../event/WorldEvents'
 import { PositionComponent } from '../game/component/PositionComponent'
 import { SurfaceType } from '../game/terrain/SurfaceType'
 import { AnimatedSceneEntityComponent } from '../game/component/AnimatedSceneEntityComponent'
@@ -61,7 +61,7 @@ export class NerpRunner {
         { iconName: 'getTool', buttonType: 'Interface_MenuItem_GetTool', eventKey: EventKey.GUI_GET_TOOL_BUTTON_CLICKED },
         { iconName: 'getPusher', buttonType: 'Interface_MenuItem_GetPusherGun' }, // XXX Complete list and track all tool types here
         { iconName: 'getSonicBlaster', buttonType: 'Interface_MenuItem_GetBirdScarer' },
-        { iconName: 'dropSonicBlaster', buttonType: 'Interface_MenuItem_DropBirdScarer' },
+        { iconName: 'dropSonicBlaster', buttonType: 'Interface_MenuItem_DropBirdScarer', eventKey: EventKey.COMMAND_DROP_BIRD_SCARER },
         { iconName: 'train', buttonType: 'Interface_MenuItem_TrainSkill', eventKey: EventKey.GUI_TRAIN_RAIDER_BUTTON_CLICKED },
         { iconName: 'trainDriver', buttonType: 'Interface_MenuItem_TrainDriver' }, // XXX Complete list and track all raider trainings here
         { iconName: 'trainSailor', buttonType: 'Interface_MenuItem_TrainSailor' },
@@ -131,8 +131,8 @@ export class NerpRunner {
             const iconName = RaiderTrainings.toStatsProperty(event.training).toLowerCase()
             this.iconClicked.upsert(iconName, (current) => (current || 0) + 1)
         })
-        EventBroker.subscribe(EventKey.TOGGLE_ALARM, (_event) => {
-            this.iconClicked.upsert('callToArms'.toLowerCase(), (current) => (current || 0) + 1)
+        EventBroker.subscribe(EventKey.TOGGLE_ALARM, (event) => {
+            this.iconClicked.set('calltoarms', Number(event.alarmState)) // Contrary to all others this is not a counter but a state
         })
     }
 
@@ -654,9 +654,9 @@ export class NerpRunner {
         GameState.clickOnly = ClickOnly.CALL_TO_ARMS
     }
 
-    setCallToArms(args: any[]): void {
-        // TODO Only used in tutorials
-        console.warn('NERP function "setCallToArms" not yet implemented', args)
+    setCallToArms(state: number): void {
+        const enabled = state !== 0
+        if (GameState.alarmMode !== enabled) EventBroker.publish(new ToggleAlarmEvent(enabled))
     }
 
     setTutorialCrystals(tutoBlockId: number, numOfCrystals: number): void {
@@ -669,8 +669,8 @@ export class NerpRunner {
         }
     }
 
-    setCrystalPriority(_targetIndex: number): void {
-        GameState.priorityList.setPriorityIndex(PRIORITY_IDENTIFIER.crystal, 0)
+    setCrystalPriority(enabled: number): void {
+        GameState.priorityList.setEnabled(PRIORITY_IDENTIFIER.crystal, !!enabled)
     }
 
     cameraZoomOut(zoomLevel: number): void {
@@ -783,9 +783,8 @@ export class NerpRunner {
         GameState.monsterAttackPowerStation = state === 1
     }
 
-    setMonsterAttackNowT(args: any[]): void {
-        // TODO Only used in tutorials
-        console.warn('NERP function "setMonsterAttackNowT" not yet implemented', args)
+    setMonsterAttackNowT(state: number): void {
+        GameState.monsterAttackBuildings = state !== 1
     }
 
     callMethod(methodName: string, methodArgs: number[]): NerpReturnType {

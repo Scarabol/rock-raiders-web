@@ -32,6 +32,7 @@ export class GameState {
     static priorityList: PriorityList = new PriorityList()
     static tutoBlockClicks: Map<number, number> = new Map()
     static noMultiSelect: boolean = false
+    static monsterAttackBuildings: boolean = true
     static monsterAttackPowerStation: boolean = false
     static clickOnly: ClickOnly = ClickOnly.ANY
     static isBirdView: boolean = true
@@ -57,6 +58,7 @@ export class GameState {
         this.priorityList = new PriorityList()
         this.tutoBlockClicks = new Map()
         this.noMultiSelect = false
+        this.monsterAttackBuildings = true
         this.monsterAttackPowerStation = false
         this.clickOnly = ClickOnly.ANY
         this.isBirdView = true
@@ -75,11 +77,15 @@ export class GameState {
     }
 
     static isWorldClickAllowed(): boolean {
-        return this.clickOnly !== ClickOnly.DISALLOW_ALL && this.clickOnly !== ClickOnly.CALL_TO_ARMS
+        return this.clickOnly !== ClickOnly.CALL_TO_ARMS
+    }
+
+    static isWorldDragSelectionAllowed(): boolean {
+        return this.isWorldClickAllowed() && this.clickOnly !== ClickOnly.DISALLOW_ALL
     }
 
     static isObjectPointerRequired(): boolean {
-        return this.clickOnly === ClickOnly.MAP || this.clickOnly === ClickOnly.OBJECTS
+        return this.clickOnly !== ClickOnly.ANY && this.clickOnly !== ClickOnly.CALL_TO_ARMS
     }
 
     static get numOreValue(): number {

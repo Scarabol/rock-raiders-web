@@ -186,13 +186,7 @@ export class SceneManager implements Updatable {
         for (const e of this.sceneObjects) updateSafe(e, elapsedMs)
         for (const s of this.sprites) updateSafe(s, elapsedMs)
         updateSafe(this.torchLightCursor, elapsedMs)
-        this.birdViewControls?.updateControlsSafe(elapsedMs)
-        this.objectPointer.update(elapsedMs)
-        for (const [, s] of this.worldMgr.nerpRunner.tutoBlocksById) {
-            for (const t of s) {
-                t.mesh.objectPointer?.update(elapsedMs)
-            }
-        }
+        this.updatePresentation(elapsedMs)
         const selectedEntity = this.worldMgr.entityMgr.selection.getPrimarySelected()
         if (selectedEntity && (this.cameraActive === this.cameraShoulder || this.cameraActive === this.cameraFPV)) {
             this.updateEgoMovement(selectedEntity, elapsedMs)
@@ -203,6 +197,17 @@ export class SceneManager implements Updatable {
             this.lastCameraPos.copy(currentCameraPos)
         }
         for (const a of this.audioProxies) a.update(elapsedMs)
+    }
+
+    // Keep camera pans and tutorial pointers responsive even if simulation time is stopped.
+    updatePresentation(elapsedMs: number) {
+        this.birdViewControls?.updateControlsSafe(elapsedMs)
+        this.objectPointer.update(elapsedMs)
+        for (const [, s] of this.worldMgr.nerpRunner.tutoBlocksById) {
+            for (const t of s) {
+                t.mesh.objectPointer?.update(elapsedMs)
+            }
+        }
     }
 
     private updateEgoMovement(selectedEntity: Raider | VehicleEntity, elapsedMs: number) {
