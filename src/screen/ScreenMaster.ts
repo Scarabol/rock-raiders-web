@@ -15,9 +15,7 @@ export class ScreenMaster {
     readonly videoLayer: VideoLayer
     width: number = NATIVE_SCREEN_WIDTH
     height: number = NATIVE_SCREEN_HEIGHT
-    onGlobalMouseMoveEvent: (event: PointerEvent) => void = () => {
-    }
-    onGlobalMouseLeaveEvent: (event: PointerEvent) => void = () => {
+    onGlobalPointerEvent: (event: PointerEvent) => void = () => {
     }
     private readonly focusTopLayer = () => {
         this.getActiveLayersSorted()[0]?.element.focus({ preventScroll: true })

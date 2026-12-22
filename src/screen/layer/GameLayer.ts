@@ -445,30 +445,24 @@ export class GameLayer extends ScreenLayer {
         return surface.surfaceType.cursor
     }
 
-    onGlobalMouseMoveEvent(e: PointerEvent) {
-        const event = new GamePointerEvent(POINTER_EVENT.move, e);
-        [event.canvasX, event.canvasY] = this.transformCoords(event.clientX, event.clientY)
-        this.onGlobalMouseEvent(event)
-    }
-
-    onGlobalMouseLeaveEvent(e: PointerEvent) {
-        const event = new GamePointerEvent(POINTER_EVENT.move, e);
-        [event.canvasX, event.canvasY] = this.transformCoords(event.clientX, event.clientY)
-        this.onGlobalMouseEvent(event)
-    }
-
-    private onGlobalMouseEvent(event: GamePointerEvent) {
-        if (!this.active || !SaveGameManager.preferences.edgeScrolling) return
+    onGlobalPointerEvent(event: PointerEvent) {
+        if (!this.active) return
+        if (event.pointerType === 'touch' && event.type === 'pointerdown') {
+            this.worldMgr.sceneMgr.birdViewControls.setAutoPan('')
+            return
+        }
+        if (event.pointerType !== 'mouse' || event.type === 'pointerdown' || !SaveGameManager.preferences.edgeScrolling) return
+        const [canvasX, canvasY] = this.transformCoords(event.clientX, event.clientY)
         const screenPanOffset = 4
         let key: string = ''
-        if (event.canvasX < screenPanOffset) {
+        if (canvasX < screenPanOffset) {
             key = 'KeyA'
-        } else if (event.canvasX > this.canvas.width - screenPanOffset) {
+        } else if (canvasX > this.canvas.width - screenPanOffset) {
             key = 'KeyD'
         }
-        if (event.canvasY < screenPanOffset) {
+        if (canvasY < screenPanOffset) {
             key = 'KeyW'
-        } else if (event.canvasY > this.canvas.height - screenPanOffset) {
+        } else if (canvasY > this.canvas.height - screenPanOffset) {
             key = 'KeyS'
         }
         this.worldMgr.sceneMgr.birdViewControls.setAutoPan(key)

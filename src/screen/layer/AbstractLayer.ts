@@ -19,8 +19,9 @@ export abstract class AbstractLayer {
             if (!this.screenMaster) return
             const consumed = this.active && listener(event as HTMLElementEventMap[K])
             if (!consumed) this.screenMaster.dispatchEvent(event, this.zIndex)
-            if (eventType === 'mousemove') this.screenMaster.onGlobalMouseMoveEvent(event as PointerEvent)
-            else if (eventType === 'mouseleave') this.screenMaster.onGlobalMouseLeaveEvent(event as PointerEvent)
+            if (eventType === 'pointerdown' || eventType === 'pointermove' || eventType === 'pointerleave') {
+                this.screenMaster.onGlobalPointerEvent(event as PointerEvent)
+            }
         }
         this.element.addEventListener(eventType, handler)
         this.listenerDisposers.push(() => this.element.removeEventListener(eventType, handler))
