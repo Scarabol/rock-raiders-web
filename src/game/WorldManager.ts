@@ -3,7 +3,7 @@ import { clearIntervalSafe } from '../core/Util'
 import { EventKey } from '../event/EventKeyEnum'
 import { GameResultEvent, MaterialAmountChanged, ToggleAlarmEvent } from '../event/WorldEvents'
 import { NerpRunner } from '../nerp/NerpRunner'
-import { DEV_MODE, UPDATE_INTERVAL_MS } from '../params'
+import { DEFAULT_GAME_SPEED_MULTIPLIER, DEV_MODE, UPDATE_INTERVAL_MS } from '../params'
 import { EntityManager } from './EntityManager'
 import { EntityType } from './model/EntityType'
 import { GameState } from './model/GameState'
@@ -44,6 +44,7 @@ import { GAME_RESULT_STATE } from './model/GameResult'
 import { NerpScript } from '../nerp/NerpScript'
 import { PRNG } from './factory/PRNG'
 import { ParticleSystem } from './system/ParticleSystem'
+import { LevelEntryCfg } from '../cfg/LevelsCfg'
 
 export class WorldManager {
     readonly ecs: ECS = new ECS()
@@ -107,7 +108,9 @@ export class WorldManager {
         this.gameTimeMs = 0
         this.nerpRunner = new NerpRunner(this, levelConf.nerpScript, levelConf.nerpMessages)
         this.firstUnpause = true
-        GameState.gameSpeedMultiplier = SaveGameManager.getGameSpeedMultiplier()
+        GameState.gameSpeedMultiplier = LevelEntryCfg.isTutorial(levelConf.levelName)
+            ? DEFAULT_GAME_SPEED_MULTIPLIER
+            : SaveGameManager.preferences.gameSpeedMultiplier
         this.crystalsQuota = levelConf.reward?.quota?.crystals || 0
     }
 

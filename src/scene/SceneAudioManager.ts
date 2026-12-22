@@ -36,7 +36,7 @@ export class SceneAudioManager {
             }
             audioNode.position.copy(event.position)
             audioNode.setVolume(SaveGameManager.getSfxVolume())
-            audioNode.setPlaybackRate(SaveGameManager.getGameSpeedMultiplier())
+            audioNode.setPlaybackRate(SaveGameManager.preferences.gameSpeedMultiplier)
             audioNode.setLoop(event.loop)
             if (!event.loop) {
                 audioNode.onEnded = () => {
@@ -64,7 +64,7 @@ export class SceneAudioManager {
         })
         EventBroker.subscribe(EventKey.COMMAND_CHANGE_PREFERENCES, () => {
             const volume = SaveGameManager.getSfxVolume()
-            const gameSpeedMultiplier = SaveGameManager.getGameSpeedMultiplier()
+            const gameSpeedMultiplier = SaveGameManager.preferences.gameSpeedMultiplier
             for (const [, audioNode] of this.audioIdToAudio) {
                 audioNode.setVolume(volume)
                 audioNode.setPlaybackRate(gameSpeedMultiplier)

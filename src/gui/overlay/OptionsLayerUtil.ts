@@ -3,10 +3,13 @@ import { MenuLayer } from './MenuLayer'
 import { EventKey } from '../../event/EventKeyEnum'
 import { SaveGameManager } from '../../resource/SaveGameManager'
 
+const GAME_SPEED_MULTIPLIERS = [0.33333333, 0.66666667, 1, 1.33333333, 1.66666667, 2]
+
 export function setupOptionsLayer(optionsLayer: MenuLayer, onRepeatBriefing: () => unknown) {
     const gameSpeedSlider = optionsLayer.itemsSlider[0]
     gameSpeedSlider.onValueChanged = (value) => {
-        SaveGameManager.preferences.gameSpeed = value
+        const gameSpeedIndex = Math.round(Math.max(0, Math.min(1, value)) * (GAME_SPEED_MULTIPLIERS.length - 1))
+        SaveGameManager.preferences.gameSpeedMultiplier = GAME_SPEED_MULTIPLIERS[gameSpeedIndex]
         optionsLayer.publishEvent(new ChangePreferences())
     }
     const volumeSfxSlider = optionsLayer.itemsSlider[1]
@@ -33,7 +36,10 @@ export function setupOptionsLayer(optionsLayer: MenuLayer, onRepeatBriefing: () 
     optionsLayer.itemsTrigger[0].onClick = () => onRepeatBriefing()
 
     function updateAllValues() {
-        gameSpeedSlider.setValue(SaveGameManager.preferences.gameSpeed)
+        const multiplier = SaveGameManager.preferences.gameSpeedMultiplier
+        const gameSpeedIndex = GAME_SPEED_MULTIPLIERS.reduce((closest, value, index) =>
+            Math.abs(value - multiplier) < Math.abs(GAME_SPEED_MULTIPLIERS[closest] - multiplier) ? index : closest, 0)
+        gameSpeedSlider.setValue(gameSpeedIndex / (GAME_SPEED_MULTIPLIERS.length - 1))
         volumeSfxSlider.setValue(SaveGameManager.preferences.volumeSfx)
         volumeMusicSlider.setValue(SaveGameManager.preferences.volumeMusic)
         gameBrightnessSlider.setValue(SaveGameManager.preferences.gameBrightness)

@@ -207,7 +207,7 @@ export class GuiManager {
         EventBroker.subscribe(EventKey.COMMAND_CHANGE_PREFERENCES, () => {
             SaveGameManager.savePreferences()
             SoundManager.setupSfxAudioTarget()
-            GameState.gameSpeedMultiplier = SaveGameManager.getGameSpeedMultiplier()
+            GameState.gameSpeedMultiplier = SaveGameManager.preferences.gameSpeedMultiplier
         })
         EventBroker.subscribe(EventKey.COMMAND_UPGRADE_VEHICLE, (event: UpgradeVehicle) => {
             entityMgr.selection.assignUpgradeJob(event.upgrade)

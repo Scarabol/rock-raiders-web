@@ -3,7 +3,7 @@ import { LevelEntryCfg } from '../cfg/LevelsCfg'
 
 export const SaveGamePreferencesDefault = { // this gets serialized
     // Vanilla game preferences
-    gameSpeed: DEFAULT_GAME_SPEED_MULTIPLIER,
+    gameSpeedMultiplier: DEFAULT_GAME_SPEED_MULTIPLIER,
     volumeSfx: DEFAULT_SFX_VOLUME,
     volumeMusic: DEFAULT_MUSIC_VOLUME,
     gameBrightness: DEFAULT_GAME_BRIGHTNESS,
@@ -190,11 +190,6 @@ export class SaveGameManager {
             }
         }
         return DEFAULT_SCREEN_RATIO_FIXED
-    }
-
-    static getGameSpeedMultiplier(): number {
-        const gameSpeedIndex = Math.round(SaveGameManager.preferences.gameSpeed * 5)
-        return [0.33333333, 0.66666667, 1, 1.33333333, 1.66666667, 2][gameSpeedIndex]
     }
 }
 
