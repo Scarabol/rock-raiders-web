@@ -4,6 +4,7 @@ import { SurfaceType } from '../terrain/SurfaceType'
 import { EventKey } from '../../event/EventKeyEnum'
 import { LevelSelectedEvent } from '../../event/WorldEvents'
 import { EventBroker } from '../../event/EventBroker'
+import { PRNG } from '../factory/PRNG'
 
 /**
  * Only one new surface erodes at a time,
@@ -47,6 +48,7 @@ export class LavaErosionSystem extends AbstractGameSystem {
 
     update(ecs: ECS, elapsedMs: number): void {
         let canStartNewErosion = false
+        const candidates: LavaErosionComponent[] = []
         for (const [entity, components] of this.erosionSurfaces) {
             try {
                 const erosionComponent = components.get(LavaErosionComponent)
@@ -60,16 +62,25 @@ export class LavaErosionSystem extends AbstractGameSystem {
                             erosionComponent.erosionTimer -= erosionDelayMs
                             erosionComponent.increaseErosionLevel(true)
                         }
-                    } else if (this.triggerNewErosionTimer > (this.erodeTriggerTimeMs + (erosionComponent.surface.surfaceType.isPath ? this.powerPathLockTimeMs : 0)) && erosionComponent.canStartNewErosion()) {
-                        this.triggerNewErosionTimer -= this.erodeTriggerTimeMs
-                        erosionComponent.increaseErosionLevel(true)
-                    } else if (canStartNewErosion || erosionComponent.canStartNewErosion()) {
+                    } else if (erosionComponent.canStartNewErosion()) {
                         canStartNewErosion = true
+                        if (this.triggerNewErosionTimer > (this.erodeTriggerTimeMs + (erosionComponent.surface.surfaceType.isPath ? this.powerPathLockTimeMs : 0))) {
+                            candidates.push(erosionComponent)
+                        }
                     }
                 }
             } catch (e) {
                 console.error(e)
             }
+        }
+        try {
+            const candidate = PRNG.terrain.sample(candidates)
+            if (candidate) {
+                this.triggerNewErosionTimer -= this.erodeTriggerTimeMs
+                candidate.increaseErosionLevel(true)
+            }
+        } catch (e) {
+            console.error(e)
         }
         if (canStartNewErosion) {
             this.triggerNewErosionTimer += elapsedMs
