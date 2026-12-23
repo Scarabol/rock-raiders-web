@@ -219,6 +219,7 @@ export class GuiManager {
                 r.removeTool(RAIDER_TOOL.birdScarer)
                 if (r.selected) EventBroker.publish(new SelectionChanged(entityMgr))
                 const position = r.getPosition()
+                const position2D = r.getPosition2D()
                 const sceneEntity = new AnimatedSceneEntity()
                 sceneEntity.position.copy(position)
                 sceneEntity.rotation.y = PRNG.animation.random() * 2 * Math.PI
@@ -227,7 +228,7 @@ export class GuiManager {
                 sceneEntity.setAnimation(DYNAMITE_ACTIVITY.normal, () => {
                     sceneEntity.setAnimation(DYNAMITE_ACTIVITY.tickDown, () => {
                         const birdScarer = worldMgr.ecs.addEntity()
-                        worldMgr.ecs.addComponent(birdScarer, new BirdScarerComponent(r.getPosition2D(), r.getSurface()))
+                        worldMgr.ecs.addComponent(birdScarer, new BirdScarerComponent(position2D))
                         entityMgr.addEntity(birdScarer, EntityType.BIRD_SCARER)
                         sceneMgr.addMiscAnim(GameConfig.instance.miscObjects.birdScarer, position, PRNG.animation.random() * 2 * Math.PI, false, () => {
                             sceneMgr.disposeSceneEntity(sceneEntity)

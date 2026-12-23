@@ -23,6 +23,7 @@ import { UpdateRadarEntityEvent } from '../../event/LocalEvents'
 import { MAP_MARKER_CHANGE, MAP_MARKER_TYPE } from '../component/MapMarkerComponent'
 import { BirdScarerComponent } from '../component/BirdScarerComponent'
 import { SlugHoleComponent } from '../component/SlugHoleComponent'
+import { GameConfig } from '../../cfg/GameConfig'
 
 const SLUG_SUCK_DISTANCE_SQ = 25 * 25
 const SLUG_ENTER_DISTANCE_SQ = 5 * 5
@@ -39,6 +40,7 @@ export class SlugBehaviorSystem extends AbstractGameSystem {
     update(ecs: ECS, elapsedMs: number): void {
         const pathFinder = this.worldMgr.sceneMgr.terrain?.pathFinder
         const scarerPositions = Array.from(this.scaryThings, ([, c]) => c.get(BirdScarerComponent))
+        const scareRadiusSq = Math.pow(GameConfig.instance.main.birdScarerRadius, 2)
         const slugTargetBuildings = this.worldMgr.entityMgr.buildings.filter((building) => {
             if (GameState.monsterAttackPowerStation) return building.entityType === EntityType.POWER_STATION && building.energized
             return GameState.monsterAttackBuildings && building.energized
@@ -54,6 +56,13 @@ export class SlugBehaviorSystem extends AbstractGameSystem {
                 }
                 const stats = components.get(MonsterStatsComponent).stats
                 const slugPos = positionComponent.getPosition2D()
+                if ((behaviorComponent.state === SLUG_BEHAVIOR_STATE.idle || behaviorComponent.state === SLUG_BEHAVIOR_STATE.leech)
+                    && scarerPositions.some((scarer) => scarer.position2D.distanceToSquared(slugPos) < scareRadiusSq)) {
+                    ecs.removeComponent(entity, WorldTargetComponent)
+                    ecs.removeComponent(entity, HeadingComponent)
+                    this.changeToIdle(sceneEntity, behaviorComponent)
+                    behaviorComponent.state = SLUG_BEHAVIOR_STATE.goEnter
+                }
                 switch (behaviorComponent.state) {
                     case SLUG_BEHAVIOR_STATE.idle:
                         if (behaviorComponent.targetBuilding) {
@@ -82,44 +91,33 @@ export class SlugBehaviorSystem extends AbstractGameSystem {
                             ecs.removeComponent(entity, HeadingComponent)
                             this.changeToIdle(sceneEntity, behaviorComponent)
                         } else {
-                            const scarerInRange = scarerPositions.find((pos) => pos.position2D.distanceToSquared(slugPos) < stats.alertRadiusSq)
-                            if (scarerInRange) {
-                                ecs.removeComponent(entity, WorldTargetComponent)
-                                ecs.removeComponent(entity, HeadingComponent)
-                                this.changeToIdle(sceneEntity, behaviorComponent)
-                                const safeNeighbors = scarerInRange.surface.neighbors.filter((s) => s !== scarerInRange.surface)
-                                const safePos = (safeNeighbors.find((s) => s.isWalkable()) || scarerInRange.surface).getRandomPosition()
-                                ecs.addComponent(entity, new WorldTargetComponent(safePos, SLUG_ENTER_DISTANCE_SQ))
-                                ecs.addComponent(entity, new HeadingComponent(safePos))
-                            } else {
-                                const targetSurface = behaviorComponent.targetBuilding.buildingSurfaces.find((s) => s.getCenterWorld2D().distanceToSquared(slugPos) <= SLUG_SUCK_DISTANCE_SQ)
-                                if (targetSurface) {
-                                    if (components.has(WorldTargetComponent)) {
-                                        sceneEntity.headTowards(targetSurface.getCenterWorld2D())
-                                        ecs.removeComponent(entity, WorldTargetComponent)
-                                        ecs.removeComponent(entity, HeadingComponent)
-                                        EventBroker.publish(new WorldLocationEvent(EventKey.LOCATION_POWER_DRAIN, new PositionComponent(positionComponent.position, positionComponent.surface)))
-                                    }
-                                    sceneEntity.setAnimation(SLUG_ACTIVITY.suck, () => {
-                                        GameState.numCrystal--
-                                        EventBroker.publish(new MaterialAmountChanged())
-                                        MaterialSpawner.spawnMaterial(this.worldMgr, EntityType.DEPLETED_CRYSTAL, positionComponent.getPosition2D())
-                                        behaviorComponent.state = SLUG_BEHAVIOR_STATE.goEnter
-                                        behaviorComponent.energyLeeched = true
-                                    }, SLUG_SUCK_TIME)
-                                } else if (!components.has(WorldTargetComponent)) {
-                                    const buildingPathTargets = behaviorComponent.targetBuilding.getTrainingTargets()
-                                    const path = pathFinder.findShortestPath(slugPos, buildingPathTargets, stats, 1)
-                                    if (path && path.locations.length > 0) {
-                                        const targetLocation = path.locations[0]
-                                        ecs.addComponent(entity, new WorldTargetComponent(targetLocation))
-                                        ecs.addComponent(entity, new HeadingComponent(targetLocation))
-                                    } else {
-                                        console.warn('Slug cannot find path to targets', buildingPathTargets)
-                                        ecs.removeComponent(entity, WorldTargetComponent)
-                                        ecs.removeComponent(entity, HeadingComponent)
-                                        this.changeToIdle(sceneEntity, behaviorComponent)
-                                    }
+                            const targetSurface = behaviorComponent.targetBuilding.buildingSurfaces.find((s) => s.getCenterWorld2D().distanceToSquared(slugPos) <= SLUG_SUCK_DISTANCE_SQ)
+                            if (targetSurface) {
+                                if (components.has(WorldTargetComponent)) {
+                                    sceneEntity.headTowards(targetSurface.getCenterWorld2D())
+                                    ecs.removeComponent(entity, WorldTargetComponent)
+                                    ecs.removeComponent(entity, HeadingComponent)
+                                    EventBroker.publish(new WorldLocationEvent(EventKey.LOCATION_POWER_DRAIN, new PositionComponent(positionComponent.position, positionComponent.surface)))
+                                }
+                                sceneEntity.setAnimation(SLUG_ACTIVITY.suck, () => {
+                                    GameState.numCrystal--
+                                    EventBroker.publish(new MaterialAmountChanged())
+                                    MaterialSpawner.spawnMaterial(this.worldMgr, EntityType.DEPLETED_CRYSTAL, positionComponent.getPosition2D())
+                                    behaviorComponent.state = SLUG_BEHAVIOR_STATE.goEnter
+                                    behaviorComponent.energyLeeched = true
+                                }, SLUG_SUCK_TIME)
+                            } else if (!components.has(WorldTargetComponent)) {
+                                const buildingPathTargets = behaviorComponent.targetBuilding.getTrainingTargets()
+                                const path = pathFinder.findShortestPath(slugPos, buildingPathTargets, stats, 1)
+                                if (path && path.locations.length > 0) {
+                                    const targetLocation = path.locations[0]
+                                    ecs.addComponent(entity, new WorldTargetComponent(targetLocation))
+                                    ecs.addComponent(entity, new HeadingComponent(targetLocation))
+                                } else {
+                                    console.warn('Slug cannot find path to targets', buildingPathTargets)
+                                    ecs.removeComponent(entity, WorldTargetComponent)
+                                    ecs.removeComponent(entity, HeadingComponent)
+                                    this.changeToIdle(sceneEntity, behaviorComponent)
                                 }
                             }
                         }

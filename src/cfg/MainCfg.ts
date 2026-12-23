@@ -29,6 +29,7 @@ export class MainCfg implements ConfigSetFromRecord {
     CameraSpeed: number = 0.0
     DynamiteDamageRadius: number = 0.0
     DynamiteMaxDamage: number = 0.0
+    birdScarerRadius: number = 0.0
     rrAvi = ''
     missionBriefingText: string = ''
     missionCompletedText: string = ''
@@ -64,6 +65,7 @@ export class MainCfg implements ConfigSetFromRecord {
         this.CameraSpeed = cfgValue.getValue('CameraSpeed').toNumber()
         this.DynamiteDamageRadius = cfgValue.getValue('DynamiteDamageRadius').toNumber()
         this.DynamiteMaxDamage = cfgValue.getValue('DynamiteMaxDamage').toNumber()
+        this.birdScarerRadius = cfgValue.getValue('BirdScarerRadius').toNumber()
         this.rrAvi = cfgValue.getValue('RrAvi').toFileName()
         this.missionBriefingText = cfgValue.getValue('MissionBriefingText').toLabel()
         this.missionCompletedText = cfgValue.getValue('MissionCompletedText').toLabel()
