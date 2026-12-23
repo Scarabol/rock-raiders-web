@@ -12,7 +12,7 @@ import { EventBroker } from '../../event/EventBroker'
 import { EventKey } from '../../event/EventKeyEnum'
 import { PRNG } from '../factory/PRNG'
 
-const FENCE_RANGE_SQ = TILESIZE / 4 * TILESIZE / 4
+const FENCE_RANGE_SQ = TILESIZE / 2 * TILESIZE / 2
 
 export class ElectricFenceSystem extends AbstractGameSystem {
     readonly eligibleMonsters: FilteredEntities = this.addEntityFilter(PositionComponent, HealthComponent, MonsterStatsComponent, RockMonsterBehaviorComponent)
