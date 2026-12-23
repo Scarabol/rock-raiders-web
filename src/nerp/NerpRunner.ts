@@ -151,7 +151,7 @@ export class NerpRunner {
      */
     checkRegister(register: string): number {
         const num = Number(register)
-        if (!isNum(num) || num < 0 || num > this.registers.length) throw new Error(`Invalid register (${register}) provided`)
+        if (!isNum(num) || num < 0 || num >= this.registers.length) throw new Error(`Invalid register (${register}) provided`)
         return num
     }
 
