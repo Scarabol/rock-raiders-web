@@ -97,7 +97,7 @@ export class MaterialSpawner {
                 material.sceneEntity.add(electricFenceMesh)
                 const statsFence = GameConfig.instance.stats.electricFence
                 worldMgr.ecs.addComponent(material.entity, new SceneSelectionComponent(material.sceneEntity, { gameEntity: material.entity, entityType: material.entityType }, statsFence))
-                material.priorityIdentifier = PRIORITY_IDENTIFIER.construction
+                material.priorityIdentifier = PRIORITY_IDENTIFIER.none
                 const healthComponent = material.worldMgr.ecs.addComponent(material.entity, new HealthComponent(statsFence.damageCausesCallToArms, statsFence.collHeight, 10, material.sceneEntity, false, GameConfig.instance.getRockFallDamage(material.entityType, 0)))
                 material.worldMgr.sceneMgr.addSprite(healthComponent.healthBarSprite)
                 material.worldMgr.sceneMgr.addSprite(healthComponent.healthFontSprite)
